@@ -1,0 +1,60 @@
+workflows:
+  ios-unsigned-release:
+    name: RoyalDrive iOS (Unsigned Release Build)
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    working_directory: mobile
+    environment:
+      flutter: stable
+      xcode: latest
+      cocoapods: default
+      vars:
+        API_BASE_URL: "https://mozilla-xbox-vote-agencies.trycloudflare.com"
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Analyze & run tests
+        script: |
+          flutter analyze
+          flutter test
+      - name: Install CocoaPods dependencies
+        script: |
+          if [ -f "ios/Podfile" ]; then
+            cd ios && pod install && cd ..
+          fi
+      - name: Build iOS (no codesign)
+        script: |
+          flutter build ios --release --no-codesign \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+      - name: Package unsigned IPA
+        script: |
+          mkdir -p build/ios/ipa/Payload
+          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
+          cd build/ios/ipa && zip -r RoyalDrive-ios-unsigned.ipa Payload
+    artifacts:
+      - mobile/build/ios/ipa/RoyalDrive-ios-unsigned.ipa
+      - mobile/build/ios/iphoneos/Runner.app
+
+  android-release-apk:
+    name: RoyalDrive Android Release APK
+    instance_type: linux_x2
+    max_build_duration: 60
+    working_directory: mobile
+    environment:
+      flutter: stable
+      java: 17
+      vars:
+        API_BASE_URL: "https://mozilla-xbox-vote-agencies.trycloudflare.com"
+    scripts:
+      - name: Get Flutter packages
+        script: flutter pub get
+      - name: Analyze & run tests
+        script: |
+          flutter analyze
+          flutter test
+      - name: Build release APK
+        script: |
+          flutter build apk --release \
+            --dart-define=API_BASE_URL="$API_BASE_URL"
+    artifacts:
+      - mobile/build/app/outputs/flutter-apk/*.apk
