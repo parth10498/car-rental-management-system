@@ -1,0 +1,152 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Playfair Display', Georgia, serif;
+  --font-serif: 'Playfair Display', Georgia, serif;
+  --font-mono: 'Source Code Pro', ui-monospace, SFMono-Regular, monospace;
+
+  /* Stitch Editorial Luxury — Warm Sand & Terracotta Palette */
+  --color-rd-bg: #fbf9f5;
+  --color-rd-surface: #fbf9f5;
+  --color-rd-surface-low: #f5f3ef;
+  --color-rd-surface-mid: #efeeea;
+  --color-rd-surface-high: #eae8e4;
+  --color-rd-card: #ffffff;
+
+  --color-rd-primary: #6e2517;
+  --color-rd-primary-hover: #8c3b2b;
+  --color-rd-primary-soft: #f8dcd7;
+
+  --color-rd-secondary: #7c5730;
+  --color-rd-secondary-soft: #fdcb9b;
+  --color-rd-accent: #a67c52;
+
+  --color-rd-tertiary: #004541;
+  --color-rd-tertiary-hover: #005f59;
+  --color-rd-tertiary-soft: #e6f2f0;
+
+  --color-rd-ink: #1b1c1a;
+  --color-rd-muted: #55423f;
+  --color-rd-outline: #88726e;
+  --color-rd-border: #dbc1bc;
+
+  --color-rd-dark: #131412;
+  --color-rd-dark-surface: #1b1c1a;
+  --color-rd-dark-accent: #eebd8e;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: var(--font-sans);
+  }
+
+  body {
+    margin: 0;
+    min-width: 320px;
+    background-color: var(--color-rd-bg);
+    color: var(--color-rd-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-rd-primary);
+    outline-offset: 2px;
+  }
+}
+
+.rd-hero-shadow {
+  box-shadow: 0 16px 40px -12px rgba(27, 28, 26, 0.12);
+}
+
+.rd-sticky-shadow {
+  box-shadow: 0 12px 32px -12px rgba(27, 28, 26, 0.1);
+}
+
+/* Sleek dark scrollbar for Admin Console sidebar */
+.rd-sidebar-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(166, 124, 82, 0.35) transparent;
+}
+
+.rd-sidebar-scroll:hover {
+  scrollbar-color: rgba(166, 124, 82, 0.65) transparent;
+}
+
+.rd-sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+
+.rd-sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.rd-sidebar-scroll::-webkit-scrollbar-thumb {
+  background-color: rgba(166, 124, 82, 0.28);
+  border-radius: 9999px;
+}
+
+.rd-sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background-color: rgba(166, 124, 82, 0.55);
+}
+
+.rd-sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background-color: #a67c52;
+}
+
+/* FullCalendar v7 Breezy Theme — Stitch Editorial Luxury Overrides */
+:root {
+  --fc-breezy-primary: #6e2517;
+  --fc-breezy-primary-over: #8c3b2b;
+  --fc-breezy-primary-foreground: #ffffff;
+  --fc-breezy-event: #004541;
+  --fc-breezy-event-contrast: #ffffff;
+  --fc-breezy-highlight: rgba(110, 37, 23, 0.08);
+  --fc-breezy-now: #6e2517;
+  --fc-breezy-background: #ffffff;
+  --fc-breezy-faint: #fbf9f5;
+  --fc-breezy-muted: #f5f3ef;
+  --fc-breezy-strong: #efeeea;
+  --fc-breezy-foreground: #1b1c1a;
+  --fc-breezy-muted-foreground: #55423f;
+  --fc-breezy-strong-foreground: #1b1c1a;
+  --fc-breezy-border: #dbc1bc;
+  --fc-breezy-muted-border: #efeeea;
+  --fc-breezy-strong-border: #dbc1bc;
+}
+
+.fc {
+  font-family: var(--font-sans);
+  --fc-border-color: #dbc1bc;
+  --fc-today-bg-color: #f8dcd74d;
+  --fc-button-bg-color: #1b1c1a;
+  --fc-button-border-color: #1b1c1a;
+  --fc-button-hover-bg-color: #6e2517;
+  --fc-button-active-bg-color: #6e2517;
+  --fc-button-active-border-color: #6e2517;
+}
+
+.fc .fc-toolbar-title {
+  font-family: var(--font-display);
+  font-weight: 600;
+  color: #1b1c1a;
+}
+
+/* Wrap long booking titles safely inside calendar cells without overflowing */
+.fc-daygrid-event,
+.fc-event {
+  overflow: hidden;
+  max-width: 100%;
+  white-space: normal;
+}
+
+.fc-daygrid-event .fc-event-main,
+.fc-event .fc-event-main,
+.fc-event-title,
+.fc-event-title-container {
+  min-width: 0;
+  overflow: hidden;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}

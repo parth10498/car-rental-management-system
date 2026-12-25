@@ -1,0 +1,490 @@
+openapi: 3.1.0
+info:
+  title: Car Booking & Rental Management System API
+  version: 1.0.0
+  description: >
+    REST JSON API (`/api/v1`) for occasion car rental discovery, availability quotes,
+    idempotent guest booking submissions, and Sanctum cookie-authenticated administration.
+servers:
+  - url: http://localhost:8000/api/v1
+    description: Local Development Server
+tags:
+  - name: Public Fleet
+  - name: Public Bookings & Enquiries
+  - name: Authentication
+  - name: Admin Fleet & Taxonomies
+  - name: Admin Bookings & Calendar
+  - name: Admin Reports & Settings
+
+components:
+  securitySchemes:
+    sanctumCookie:
+      type: apiKey
+      in: cookie
+      name: laravel_session
+  schemas:
+    ErrorResponse:
+      type: object
+      required: [message, code]
+      properties:
+        message:
+          type: string
+        code:
+          type: string
+          example: VALIDATION_ERROR
+        errors:
+          type: object
+          additionalProperties:
+            type: array
+            items:
+              type: string
+        data:
+          nullable: true
+    CarSummary:
+      type: object
+      properties:
+        id: { type: integer }
+        category_id: { type: integer }
+        name: { type: string }
+        slug: { type: string }
+        make: { type: string }
+        model: { type: string }
+        year: { type: integer, nullable: true }
+        seats: { type: integer }
+        transmission: { type: string, enum: [automatic, manual] }
+        fuel_type: { type: string, enum: [petrol, diesel, hybrid, electric, cng] }
+        color: { type: string }
+        daily_rate: { type: string, example: "24000.00" }
+        status: { type: string, enum: [draft, published, archived] }
+        is_featured: { type: boolean }
+        driver_required: { type: boolean }
+        driver_id: { type: integer, nullable: true }
+        driver: { $ref: '#/components/schemas/DriverSummary' }
+        time_slots:
+          type: array
+          items:
+            type: object
+            properties:
+              time_slot_id: { type: integer }
+              name: { type: string }
+              slug: { type: string }
+              hours: { type: integer }
+              rate: { type: string, nullable: true }
+              effective_rate: { type: string }
+    DriverSummary:
+      type: object
+      nullable: true
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        experience_years: { type: integer }
+        languages: { type: string, nullable: true }
+        phone: { type: string, description: "Admin only" }
+        license_number: { type: string, nullable: true, description: "Admin only" }
+        notes: { type: string, nullable: true, description: "Admin only" }
+        is_active: { type: boolean, description: "Admin only" }
+    Quote:
+      type: object
+      properties:
+        car_id: { type: integer }
+        occasion_id: { type: integer, nullable: true }
+        time_slot_id: { type: integer, nullable: true }
+        time_slot_name: { type: string, nullable: true }
+        time_slot_hours: { type: integer, nullable: true }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        rental_days: { type: integer }
+        daily_rate: { type: string }
+        subtotal: { type: string }
+        gst_percent: { type: string, example: "18.00" }
+        gst_amount: { type: string, example: "4320.00" }
+        fees: { type: string }
+        discount: { type: string }
+        total: { type: string }
+        currency: { type: string, example: INR }
+        is_available: { type: boolean }
+    BookingRequest:
+      type: object
+      required:
+        - car_id
+        - occasion_id
+        - start_date
+        - end_date
+        - customer_name
+        - email
+        - phone
+        - pickup_address
+        - accept_terms
+      properties:
+        car_id: { type: integer }
+        occasion_id: { type: integer }
+        time_slot_id: { type: integer, nullable: true }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        pickup_time: { type: string, nullable: true, example: "10:00" }
+        customer_name: { type: string, minLength: 2, maxLength: 100 }
+        email: { type: string, format: email, maxLength: 254 }
+        phone: { type: string, example: "+919876543210" }
+        pickup_address: { type: string, maxLength: 500 }
+        pickup_map_url: { type: string, format: uri, nullable: true, maxLength: 500 }
+        dropoff_address: { type: string, nullable: true, maxLength: 500 }
+        notes: { type: string, nullable: true, maxLength: 1000 }
+        accepted_total: { type: string, nullable: true, example: "15000.00" }
+        accept_terms: { type: boolean }
+    PublicBookingConfirmation:
+      type: object
+      properties:
+        reference: { type: string, example: "CB-A1B2C3D4E5" }
+        status: { type: string, enum: [pending, confirmed, rejected, cancelled, completed] }
+        car_name: { type: string, nullable: true }
+        driver_required: { type: boolean }
+        driver_name: { type: string, nullable: true }
+        occasion_name: { type: string, nullable: true }
+        pickup_address: { type: string }
+        pickup_map_url: { type: string, format: uri, nullable: true }
+        time_slot_id: { type: integer, nullable: true }
+        time_slot_name: { type: string, nullable: true }
+        time_slot_hours: { type: integer, nullable: true }
+        start_date: { type: string, format: date }
+        end_date: { type: string, format: date }
+        pickup_time: { type: string, nullable: true }
+        end_time: { type: string, nullable: true }
+        start_at: { type: string, format: date-time, nullable: true }
+        end_at: { type: string, format: date-time, nullable: true }
+        rental_days: { type: integer }
+        daily_rate_snapshot: { type: string }
+        subtotal: { type: string }
+        gst_percent_snapshot: { type: string, example: "18.00" }
+        gst_amount: { type: string, example: "4320.00" }
+        fees: { type: string }
+        discount: { type: string }
+        total: { type: string }
+        currency: { type: string, example: INR }
+
+paths:
+  /cars:
+    get:
+      tags: [Public Fleet]
+      summary: List published vehicles with filtering and pagination
+      parameters:
+        - { name: q, in: query, schema: { type: string } }
+        - { name: category, in: query, schema: { type: string } }
+        - { name: occasion, in: query, schema: { type: string } }
+        - { name: seats, in: query, schema: { type: integer } }
+        - { name: min_price, in: query, schema: { type: number } }
+        - { name: max_price, in: query, schema: { type: number } }
+        - { name: start_date, in: query, schema: { type: string, format: date } }
+        - { name: end_date, in: query, schema: { type: string, format: date } }
+        - { name: sort, in: query, schema: { type: string, enum: [featured, price_asc, price_desc, name_asc, name_desc] } }
+        - { name: featured, in: query, schema: { type: boolean } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        '200':
+          description: Paginated list of published vehicles
+        '422':
+          description: Validation error
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+
+  /cars/{slug}:
+    get:
+      tags: [Public Fleet]
+      summary: Get published vehicle details by slug
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Vehicle details }
+        '404': { description: Not found }
+
+  /cars/{slug}/availability:
+    get:
+      tags: [Public Fleet]
+      summary: Get unavailable dates for a vehicle within a window
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+        - { name: start_date, in: query, schema: { type: string, format: date } }
+        - { name: end_date, in: query, schema: { type: string, format: date } }
+      responses:
+        '200': { description: List of unavailable YYYY-MM-DD dates (no customer PII) }
+        '429': { description: Rate limited }
+
+  /cars/{slug}/quote:
+    post:
+      tags: [Public Fleet]
+      summary: Calculate authoritative server-side quote
+      parameters:
+        - { name: slug, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start_date, end_date]
+              properties:
+                start_date: { type: string, format: date }
+                end_date: { type: string, format: date }
+                occasion_id: { type: integer, nullable: true }
+      responses:
+        '200':
+          description: Calculated quote
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/Quote' }
+                  message: { type: string }
+        '422': { description: Invalid date range or unsupported occasion }
+
+  /categories:
+    get:
+      tags: [Public Fleet]
+      summary: List active categories
+      responses:
+        '200': { description: Active categories }
+
+  /occasions:
+    get:
+      tags: [Public Fleet]
+      summary: List active occasions
+      responses:
+        '200': { description: Active occasions }
+
+  /time-slots:
+    get:
+      tags: [Public Fleet]
+      summary: List active rental time slots (e.g., 3h, 6h, 12h, 24h)
+      responses:
+        '200': { description: Active time slots }
+
+  /site-settings:
+    get:
+      tags: [Public Fleet]
+      summary: Retrieve allowlisted public business settings
+      responses:
+        '200': { description: Public site settings }
+
+  /bookings:
+    post:
+      tags: [Public Bookings & Enquiries]
+      summary: Submit an idempotent guest booking request (status starts pending)
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          schema: { type: string, minLength: 8, maxLength: 100 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/BookingRequest' }
+      responses:
+        '201':
+          description: Pending booking created
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data: { $ref: '#/components/schemas/PublicBookingConfirmation' }
+                  message: { type: string }
+        '200':
+          description: Idempotent replay of identical request
+        '409':
+          description: Date conflict, quote changed, or idempotency payload mismatch
+        '422':
+          description: Validation error
+
+  /enquiries:
+    post:
+      tags: [Public Bookings & Enquiries]
+      summary: Submit a contact enquiry
+      responses:
+        '201': { description: Enquiry saved }
+        '422': { description: Validation error }
+
+  /auth/login:
+    post:
+      tags: [Authentication]
+      summary: Sign in via Sanctum SPA session cookie
+      responses:
+        '200': { description: Authenticated user and permissions }
+        '422': { description: Invalid credentials }
+        '429': { description: Rate limited }
+
+  /auth/logout:
+    post:
+      tags: [Authentication]
+      security: [{ sanctumCookie: [] }]
+      summary: End authenticated session
+      responses:
+        '200': { description: Logged out }
+
+  /auth/me:
+    get:
+      tags: [Authentication]
+      security: [{ sanctumCookie: [] }]
+      summary: Current authenticated user and Spatie permissions
+      responses:
+        '200': { description: User profile and permissions }
+        '401': { description: Unauthenticated }
+
+  /admin/dashboard:
+    get:
+      tags: [Admin Reports & Settings]
+      security: [{ sanctumCookie: [] }]
+      summary: Dashboard counts and upcoming pickups
+      responses:
+        '200': { description: Dashboard summary }
+
+  /admin/cars:
+    get:
+      tags: [Admin Fleet & Taxonomies]
+      security: [{ sanctumCookie: [] }]
+      summary: List fleet (draft, published, optional archived)
+      responses: { '200': { description: Fleet list } }
+    post:
+      tags: [Admin Fleet & Taxonomies]
+      security: [{ sanctumCookie: [] }]
+      summary: Create vehicle
+      responses: { '201': { description: Created vehicle } }
+
+  /admin/cars/{car}:
+    get:
+      tags: [Admin Fleet & Taxonomies]
+      security: [{ sanctumCookie: [] }]
+      parameters: [{ name: car, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Vehicle detail } }
+    patch:
+      tags: [Admin Fleet & Taxonomies]
+      security: [{ sanctumCookie: [] }]
+      parameters: [{ name: car, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Vehicle updated } }
+    delete:
+      tags: [Admin Fleet & Taxonomies]
+      security: [{ sanctumCookie: [] }]
+      summary: Archive vehicle (soft archive preserving historical bookings)
+      parameters: [{ name: car, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Vehicle archived } }
+
+  /admin/cars/{car}/images:
+    post:
+      tags: [Admin Fleet & Taxonomies]
+      security: [{ sanctumCookie: [] }]
+      summary: Upload validated JPEG/PNG/WebP images and generate thumbnails
+      parameters: [{ name: car, in: path, required: true, schema: { type: integer } }]
+      responses: { '201': { description: Uploaded images } }
+
+  /admin/cars/{car}/images/{image}:
+    patch:
+      tags: [Admin Fleet & Taxonomies]
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: car, in: path, required: true, schema: { type: integer } }
+        - { name: image, in: path, required: true, schema: { type: integer } }
+      responses: { '200': { description: Updated image metadata } }
+    delete:
+      tags: [Admin Fleet & Taxonomies]
+      security: [{ sanctumCookie: [] }]
+      parameters:
+        - { name: car, in: path, required: true, schema: { type: integer } }
+        - { name: image, in: path, required: true, schema: { type: integer } }
+      responses: { '200': { description: Deleted image } }
+
+  /admin/categories:
+    get: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], responses: { '200': { description: Categories } } }
+    post: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], responses: { '201': { description: Created } } }
+  /admin/categories/{id}:
+    patch: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Updated } } }
+    delete: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Deleted }, '409': { description: In use } } }
+
+  /admin/occasions:
+    get: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], responses: { '200': { description: Occasions } } }
+    post: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], responses: { '201': { description: Created } } }
+  /admin/occasions/{id}:
+    patch: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Updated } } }
+    delete: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Deleted }, '409': { description: In use } } }
+
+  /admin/amenities:
+    get: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], responses: { '200': { description: Amenities } } }
+    post: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], responses: { '201': { description: Created } } }
+  /admin/amenities/{id}:
+    patch: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Updated } } }
+    delete: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Deleted } } }
+
+  /admin/drivers:
+    get: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], summary: List drivers, responses: { '200': { description: Drivers roster } } }
+    post: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], summary: Create driver, responses: { '201': { description: Driver created }, '422': { description: Validation error } } }
+  /admin/drivers/{driver}:
+    patch: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: driver, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Driver updated } } }
+    delete: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: driver, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Driver deleted }, '409': { description: Driver assigned to fleet } } }
+  /admin/drivers/{driver}/documents/{type}:
+    get: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], summary: Stream private driver KYC document (license or aadhaar), responses: { '200': { description: Document binary }, '404': { description: Not found } } }
+
+  /admin/time-slots:
+    get: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], summary: List dynamic time slots, responses: { '200': { description: Time slots } } }
+    post: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], summary: Create time slot, responses: { '201': { description: Time slot created }, '422': { description: Validation error } } }
+  /admin/time-slots/{id}:
+    patch: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Time slot updated } } }
+    delete: { tags: [Admin Fleet & Taxonomies], security: [{ sanctumCookie: [] }], parameters: [{ name: id, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Time slot deleted }, '409': { description: Time slot in use } } }
+
+  /admin/bookings:
+    get: { tags: [Admin Bookings & Calendar], security: [{ sanctumCookie: [] }], responses: { '200': { description: Filtered bookings } } }
+  /admin/bookings/{booking}:
+    get: { tags: [Admin Bookings & Calendar], security: [{ sanctumCookie: [] }], parameters: [{ name: booking, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Booking detail & history } } }
+  /admin/bookings/{booking}/documents/{type}:
+    get: { tags: [Admin Bookings & Calendar], security: [{ sanctumCookie: [] }], summary: Stream private customer KYC document (aadhaar or driving_license), responses: { '200': { description: Document binary }, '404': { description: Not found } } }
+  /admin/bookings/{booking}/confirm:
+    post:
+      tags: [Admin Bookings & Calendar]
+      security: [{ sanctumCookie: [] }]
+      summary: Transactionally confirm booking and reserve car_reserved_dates
+      parameters: [{ name: booking, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Confirmed }, '409': { description: Date conflict or invalid transition } }
+  /admin/bookings/{booking}/reject:
+    post:
+      tags: [Admin Bookings & Calendar]
+      security: [{ sanctumCookie: [] }]
+      parameters: [{ name: booking, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Rejected }, '409': { description: Invalid transition }, '422': { description: Reason required } }
+  /admin/bookings/{booking}/cancel:
+    post:
+      tags: [Admin Bookings & Calendar]
+      security: [{ sanctumCookie: [] }]
+      summary: Cancel booking and atomically release reserved dates
+      parameters: [{ name: booking, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Cancelled }, '409': { description: Invalid transition }, '422': { description: Reason required } }
+  /admin/bookings/{booking}/complete:
+    post:
+      tags: [Admin Bookings & Calendar]
+      security: [{ sanctumCookie: [] }]
+      parameters: [{ name: booking, in: path, required: true, schema: { type: integer } }]
+      responses: { '200': { description: Completed }, '409': { description: Too early or invalid transition } }
+
+  /admin/calendar:
+    get: { tags: [Admin Bookings & Calendar], security: [{ sanctumCookie: [] }], responses: { '200': { description: FullCalendar all-day events with exclusive end dates } } }
+  /admin/blocks:
+    get: { tags: [Admin Bookings & Calendar], security: [{ sanctumCookie: [] }], responses: { '200': { description: Availability blocks } } }
+    post: { tags: [Admin Bookings & Calendar], security: [{ sanctumCookie: [] }], responses: { '201': { description: Created block }, '409': { description: Conflict } } }
+  /admin/blocks/{block}:
+    delete: { tags: [Admin Bookings & Calendar], security: [{ sanctumCookie: [] }], parameters: [{ name: block, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Block removed } } }
+
+  /admin/customers:
+    get: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], responses: { '200': { description: Aggregated customer booking contacts } } }
+  /admin/reports:
+    get: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], responses: { '200': { description: Booking totals and fleet utilization } } }
+  /admin/reports/export:
+    get: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], responses: { '200': { description: Formula-safe CSV attachment } } }
+  /admin/settings:
+    get: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], responses: { '200': { description: Business settings } } }
+    patch: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], responses: { '200': { description: Settings updated } } }
+  /admin/enquiries:
+    get: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], responses: { '200': { description: Contact enquiries } } }
+  /admin/enquiries/{enquiry}:
+    patch: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], parameters: [{ name: enquiry, in: path, required: true, schema: { type: integer } }], responses: { '200': { description: Enquiry status updated } } }
+  /admin/profile:
+    put: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], responses: { '200': { description: Profile updated } } }
+  /admin/profile/password:
+    put: { tags: [Admin Reports & Settings], security: [{ sanctumCookie: [] }], responses: { '200': { description: Password updated } } }
