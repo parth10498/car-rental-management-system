@@ -28,12 +28,13 @@ workflows:
             --dart-define=API_BASE_URL="$API_BASE_URL"
       - name: Package unsigned IPA
         script: |
-          mkdir -p build/ios/ipa/Payload
-          cp -r build/ios/iphoneos/Runner.app build/ios/ipa/Payload/
-          cd build/ios/ipa && zip -r RoyalDrive-ios-unsigned.ipa Payload
+          mkdir -p "$CM_BUILD_DIR/artifacts/Payload"
+          cp -R build/ios/iphoneos/Runner.app "$CM_BUILD_DIR/artifacts/Payload/"
+          cd "$CM_BUILD_DIR/artifacts"
+          zip -r RoyalDrive-ios-unsigned.ipa Payload
+          ls -lh *.ipa
     artifacts:
-      - mobile/build/ios/ipa/RoyalDrive-ios-unsigned.ipa
-      - mobile/build/ios/iphoneos/Runner.app
+      - $CM_BUILD_DIR/artifacts/*.ipa
 
   android-release-apk:
     name: RoyalDrive Android Release APK
@@ -57,4 +58,4 @@ workflows:
           flutter build apk --release \
             --dart-define=API_BASE_URL="$API_BASE_URL"
     artifacts:
-      - mobile/build/app/outputs/flutter-apk/*.apk
+      - build/app/outputs/flutter-apk/*.apk
